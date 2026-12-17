@@ -1,0 +1,56 @@
+--- a/cp-audit.sh	2026-12-17 07:41:31.081893409 +0000
++++ b/cp-audit.sh	2026-12-17 07:59:34.370362581 +0000
+@@ -2286,6 +2286,8 @@
+         gsub(/\*\*|`/,"",v)
+         v=trim(v)
+         h=(v~/^#+[ \t]/);sub(/^#+[ \t]*/,"",v)
++        gsub(/[ \t]*\([^()]*\)[ \t]*:/,":",v)
++        if(v!~/[A-Za-z0-9]/)return
+         sub(/^([-*+>]|[0-9]+[.)])[ \t]+/,"",v)
+         gsub(/^[= -]+|[= -]+$/,"",v)
+         sub(/[ \t]*\|[ \t]*$/,"",v);sub(/^\|[ \t]*/,"",v)
+@@ -2320,6 +2322,7 @@
+             t=tolower(v)
+             sub(/[ \t]*\[[^]]*\][ \t]*$/,"",v)
+             if(match(t,/[ \t,-]+(pass(word|phrase|wd)?|pwd)[ \t]*[:=]/))v=substr(v,1,RSTART-1)
++            sub(/[ \t]+-[ \t].*$/,"",v)
+             if(v~/^[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:/)sub(/:.*/,"",v)
+             if(v~/[=\/$;&<>\\!]/ && v!~/^[A-Za-z_][A-Za-z0-9_.-]*[$]$/){bad[part]=1;part="";return}
+         } else {
+@@ -2346,7 +2349,7 @@
+     function tag(v,  x,closeTag) {
+         v=tolower(v);sub(/^<[ \t]*/,"",v);closeTag=(substr(v,1,1)=="/");sub(/^\//,"",v);sub(/[ \t\/>].*/,"",v)
+         if(hidden){if(closeTag && v==hidden)hidden="";return}
+-        if(!closeTag && v~/^(script|style|head|template|noscript|svg)$/){if(!inrow)flush();hidden=v;return}
++        if(!closeTag && v~/^(script|style|title|template|noscript|svg)$/){if(!inrow)flush();hidden=v;return}
+         if(v=="tr"){
+             inrow=0;flush();inrow=!closeTag;return
+         }
+--- a/cp-freebsd.sh	2026-12-17 07:41:31.081893409 +0000
++++ b/cp-freebsd.sh	2026-12-17 08:00:44.570368006 +0000
+@@ -389,6 +389,8 @@
+         gsub(/\*\*|`/,"",v)
+         v=trim(v)
+         h=(v~/^#+[ \t]/);sub(/^#+[ \t]*/,"",v)
++        gsub(/[ \t]*\([^()]*\)[ \t]*:/,":",v)
++        if(v!~/[A-Za-z0-9]/)return
+         sub(/^([-*+>]|[0-9]+[.)])[ \t]+/,"",v)
+         gsub(/^[= -]+|[= -]+$/,"",v)
+         sub(/[ \t]*\|[ \t]*$/,"",v);sub(/^\|[ \t]*/,"",v)
+@@ -423,6 +425,7 @@
+             t=tolower(v)
+             sub(/[ \t]*\[[^]]*\][ \t]*$/,"",v)
+             if(match(t,/[ \t,-]+(pass(word|phrase|wd)?|pwd)[ \t]*[:=]/))v=substr(v,1,RSTART-1)
++            sub(/[ \t]+-[ \t].*$/,"",v)
+             if(v~/^[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:/)sub(/:.*/,"",v)
+             if(v~/[=\/$;&<>\\!]/ && v!~/^[A-Za-z_][A-Za-z0-9_.-]*[$]$/){bad[part]=1;part="";return}
+         } else {
+@@ -449,7 +452,7 @@
+     function tag(v,  x,closeTag) {
+         v=tolower(v);sub(/^<[ \t]*/,"",v);closeTag=(substr(v,1,1)=="/");sub(/^\//,"",v);sub(/[ \t\/>].*/,"",v)
+         if(hidden){if(closeTag && v==hidden)hidden="";return}
+-        if(!closeTag && v~/^(script|style|head|template|noscript|svg)$/){if(!inrow)flush();hidden=v;return}
++        if(!closeTag && v~/^(script|style|title|template|noscript|svg)$/){if(!inrow)flush();hidden=v;return}
+         if(v=="tr"){
+             inrow=0;flush();inrow=!closeTag;return
+         }
