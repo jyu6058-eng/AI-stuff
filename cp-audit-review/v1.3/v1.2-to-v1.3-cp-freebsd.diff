@@ -1,0 +1,171 @@
+--- v1.2/cp-freebsd.sh
++++ v1.3/cp-freebsd.sh
+@@ -1,5 +1,5 @@
+ #!/bin/sh
+-# CP Audit 1.2. FreeBSD edition for isolated practice systems.
++# CP Audit 1.3. FreeBSD edition for isolated practice systems.
+ # Uses /bin/sh and FreeBSD base utilities. No installer or external runtime.
+ PATH=/bin:/usr/bin:/sbin:/usr/sbin
+ LC_ALL=C
+@@ -11,7 +11,7 @@
+ die() { printf 'cp-audit: %s\n' "$*" >&2; exit 2; }
+ usage() {
+     cat <<HELP
+-CP Audit 1.2   |   native FreeBSD   |   practice only
++CP Audit 1.3   |   native FreeBSD   |   practice only
+   sh "${0##*/}" [--all] [--json FILE] [--compare FILE]
+   sh "${0##*/}" --apply [--kernel]
+   sh "${0##*/}" --undo RUN_ID
+@@ -129,7 +129,7 @@
+     opt=$1; shift
+     case "$opt" in
+         --help|-h) usage; exit 0 ;;
+-        --version) echo '1.2 (native FreeBSD)'; exit 0 ;;
++        --version) echo '1.3 (native FreeBSD)'; exit 0 ;;
+         --all) ALL=1 ;;
+         --no-readme) DISABLE_README=1 ;;
+         --readme)
+@@ -343,6 +343,7 @@
+         sub(/^list of /,"",v)
+         sub(/[ \t]+(are|include|are as follows|that must remain running|that must be running)$/,"",v)
+         if(v~/^(the )?following services (are|are considered) (critical|required)$/)return "services"
++        if(v~/^(the )?following (critical |required )?services (must|should|need to) (remain|stay|be|keep)( running| functional| available| operational| up| on| enabled)?$/)return "services"
+         if(v~/^((authorized|authorised|approved|allowed|local) )?(system |local )?(administrators?|admins?)( accounts?| users?)?$/)return "admins"
+         if(v~/^((authorized|authorised|approved|allowed) (local |regular |standard |non-admin(istrator)? )?(users?|user accounts?|accounts?)|regular users|standard users|non-admin(istrator)? users|users)$/)return "users"
+         if(v~/^((business[ -])?critical|required|essential|mission[ -]critical) (network |system )?services?( and applications)?$/)return "services"
+@@ -389,6 +390,8 @@
+         gsub(/\*\*|`/,"",v)
+         v=trim(v)
+         h=(v~/^#+[ \t]/);sub(/^#+[ \t]*/,"",v)
++        gsub(/[ \t]*\([^()]*\)[ \t]*:/,":",v)
++        if(v!~/[A-Za-z0-9]/)return
+         sub(/^([-*+>]|[0-9]+[.)])[ \t]+/,"",v)
+         gsub(/^[= -]+|[= -]+$/,"",v)
+         sub(/[ \t]*\|[ \t]*$/,"",v);sub(/^\|[ \t]*/,"",v)
+@@ -413,7 +416,7 @@
+         }
+         if(passwordnext){passwordnext=0;return}
+         if(t~/^(none|none required|no services|no critical services|n\/a|\(none\))\.?$/) {empty[part]=1;return}
+-        if(t~/^(note[s]?|important|warning|scenario|instructions?|forensics?|resources?|policies|security policy|prohibited|unauthorized|documentation|additional|end|software|background|scoring|copyright|disclaimer|reminder|operating system|password policy|user management|please|do not|you (are|may|must)|the (following|only|company|system)|this (is|image|system))([ :.-]|$)/){part="";return}
++        if(t~/^(note[s]?|points?|important|warning|scenario|instructions?|forensics?|resources?|policies|security policy|prohibited|unauthorized|documentation|additional|end|software|background|scoring|copyright|disclaimer|reminder|operating system|password policy|user management|please|do not|you (are|may|must)|the (following|only|company|system)|this (is|image|system))([ :.-]|$)/){part="";return}
+         if(part!="services"){
+             # In account tables only the login column can be consumed.
+             sub(/[ \t]*\|.*/,"",v)
+@@ -423,6 +426,7 @@
+             t=tolower(v)
+             sub(/[ \t]*\[[^]]*\][ \t]*$/,"",v)
+             if(match(t,/[ \t,-]+(pass(word|phrase|wd)?|pwd)[ \t]*[:=]/))v=substr(v,1,RSTART-1)
++            sub(/[ \t]+-[ \t].*$/,"",v)
+             if(v~/^[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:/)sub(/:.*/,"",v)
+             if(v~/[=\/$;&<>\\!]/ && v!~/^[A-Za-z_][A-Za-z0-9_.-]*[$]$/){bad[part]=1;part="";return}
+         } else {
+@@ -449,7 +453,7 @@
+     function tag(v,  x,closeTag) {
+         v=tolower(v);sub(/^<[ \t]*/,"",v);closeTag=(substr(v,1,1)=="/");sub(/^\//,"",v);sub(/[ \t\/>].*/,"",v)
+         if(hidden){if(closeTag && v==hidden)hidden="";return}
+-        if(!closeTag && v~/^(script|style|head|template|noscript|svg)$/){if(!inrow)flush();hidden=v;return}
++        if(!closeTag && v~/^(script|style|title|template|noscript|svg)$/){if(!inrow)flush();hidden=v;return}
+         if(v=="tr"){
+             inrow=0;flush();inrow=!closeTag;return
+         }
+@@ -1206,6 +1210,18 @@
+         note REVIEW LOGIN_DB /etc/login.conf 'Verify compiled login capabilities'
+     fi
+     if safe_file /etc/login.conf; then record /etc/login.conf; fi
++    if safe_file /etc/login.conf && [ -r "$ROOT/etc/login.conf" ]; then
++        # Only the default class: weak hash format and missing password expiry
++        awk 'BEGIN{OFS="\t"}
++             /^default:/ {inblk=1}
++             inblk {line=line $0; if ($0 !~ /\\$/) {inblk=0; got=1}}
++             END{
++               if (!got) exit
++               fmt=""; if (match(line, /:passwd_format=[^:]*:/)) fmt=substr(line, RSTART+15, RLENGTH-16)
++               if (fmt!="" && fmt!="sha512" && fmt!="blf") print "REVIEW","PASSWORD_HASH","/etc/login.conf","Default class uses passwd_format=" fmt " (use sha512, run cap_mkdb /etc/login.conf, then reset passwords)"
++               if (line !~ /:passwordtime=/) print "REVIEW","PASSWORD_EXPIRY","/etc/login.conf","No passwordtime in the default class (e.g. :passwordtime=90d:, then cap_mkdb /etc/login.conf)"
++             }' "$ROOT/etc/login.conf" | rows
++    fi
+     scan_queue console /etc/ttys
+     scan_queue hosts /etc/hosts
+     for p in /etc/crontab /etc/anacrontab /etc/rc.local /etc/profile /etc/rc.conf \
+@@ -1528,7 +1544,7 @@
+ 
+ # Never source rc.conf, run service scripts, bootstrap pkg or fetch catalogues.
+ runtime() {
+-    local p f d key want have pf fw svc process status enabled level
++    local p f d key want have pf fw svc process status enabled level lvl sf
+     : > "$TMP/flags"
+     cat > "$TMP/policy" <<'BASELINE'
+ security.bsd.see_other_uids 0 review
+@@ -1539,6 +1555,7 @@
+ net.inet.ip.accept_sourceroute 0 eligible
+ net.inet6.ip6.redirect 0 eligible
+ kern.sugid_coredump 0 eligible
++net.inet.ip.forwarding 0 review
+ BASELINE
+     set -- /etc/rc.conf /etc/rc.conf.local
+     if safe_dir /etc/rc.conf.d; then
+@@ -1601,8 +1618,18 @@
+         done < "$TMP/policy"
+         if timeout 12 sockstat -4 -6 -l > "$TMP/sockets" 2>/dev/null; then
+             awk 'BEGIN{OFS="\t"} $1!="USER" && NF>=6 {print "INFO","LISTENER",$2,$5 " " $6}' "$TMP/sockets" | rows
++            if awk '$2=="syslogd" && $6 ~ /:514$/ {f=1} END{exit !f}' "$TMP/sockets"; then
++                sf=$(ps -axww -o command= 2>/dev/null | awk '$1 ~ /(^|\/)syslogd$/ {for (i = 2; i <= NF; i++) if ($i ~ /^-[A-Za-z]*s/) s = 1; print (s ? "secure" : "open"); exit}') || sf=
++                if [ "$sf" = secure ]; then
++                    note REVIEW SYSLOG_REMOTE syslogd 'syslogd keeps UDP 514 open but drops remote messages (-s). syslogd_flags="-ss" closes the socket'
++                else
++                    note REVIEW SYSLOG_REMOTE syslogd 'syslogd has UDP 514 open and may accept remote log messages. Set syslogd_flags="-ss" unless this host collects remote logs'
++                fi
++            fi
+         else note SKIP LISTENER sockstat 'Cannot read listening sockets'
+         fi
++        lvl=$(sysctl -n kern.securelevel 2>/dev/null || :)
++        case "$lvl" in -1|0) note REVIEW SECURELEVEL kern.securelevel "Level $lvl. kern_securelevel_enable=YES and kern_securelevel=1 block kernel modules and freebsd-update installs: set it last, only if the README allows" ;; esac
+         pf=$(timeout 8 pfctl -si 2>/dev/null || :)
+         fw=$(sysctl -n net.inet.ip.fw.enable 2>/dev/null || :)
+         case "$pf:$fw" in
+@@ -1614,6 +1641,9 @@
+             if timeout 20 /usr/local/sbin/pkg -o REPO_AUTOUPDATE=false query '%n' > "$TMP/pkgs" 2>/dev/null; then
+                 wc -l < "$TMP/pkgs" > "$TMP/packages"
+                 awk 'BEGIN{OFS="\t"} /^(john|hydra|nmap|wireshark|sqlmap|nikto|aircrack-ng|telnetd|vsftpd|proftpd|steam|transmission|qbittorrent|deluge|netcat|ncat|socat|hashcat|tcpdump|ettercap|kismet|xinetd|rsh-server|telnet-server)(-|$)/{print "REVIEW","PACKAGE","pkg",$0}' "$TMP/pkgs" | rows
++                # Needs the vulnerability database (pkg audit -F downloads it). Silent when it is missing.
++                timeout 60 /usr/local/sbin/pkg -o REPO_AUTOUPDATE=false audit -q > "$TMP/pkgaudit" 2>/dev/null
++                awk 'BEGIN{OFS="\t"} NF {print "REVIEW","PKG_VULNERABLE","pkg audit",$0 " has a known vulnerability"}' "$TMP/pkgaudit" | rows
+                 if [ "$FAST" = 0 ]; then
+                     timeout 180 /usr/local/sbin/pkg -o REPO_AUTOUPDATE=false check -s -a >/dev/null 2>&1 ||
+                         note REVIEW PKG_VERIFY 'pkg check -s -a' 'Check failed, timed out or returned differences'
+@@ -1667,7 +1697,7 @@
+ make_json() {
+     local profile now
+     profile=$({
+-        printf '1.2 %s %s %s %s %s\n' "$SYSTEM" "$FAST" "$CRITICAL" "${USERS:+u}" "${ADMINS:+a}"
++        printf '1.3 %s %s %s %s %s\n' "$SYSTEM" "$FAST" "$CRITICAL" "${USERS:+u}" "${ADMINS:+a}"
+         if [ -n "$USERS" ]; then cat "$USERS"; fi
+         echo '---'
+         if [ -n "$ADMINS" ]; then cat "$ADMINS"; fi
+@@ -1696,7 +1726,7 @@
+     BEGIN{
+         head[1]="findings";head[2]="permission_plan";head[3]="optional_runtime_plan";head[4]="configuration_sha256"
+         print "{"
+-        print "\"version\":\"1.2\","
++        print "\"version\":\"1.3\","
+         print "\"context\":{\"profile\":" quote(profile) ",\"os\":" quote(os) ",\"fast\":" (fast?"true":"false") "},"
+         print "\"utc\":" quote(now) ","
+         section(1)
+@@ -1722,7 +1752,7 @@
+     awk '
+       FNR==1 {part=0; ++file}
+       /^"context":/ {ctx[file]=$0}
+-      /^"version":"1.2",$/ {version[file]=1}
++      /^"version":"1.3",$/ {version[file]=1}
+       /^"findings":\[$/ {part=1;got[file]=1;next}
+       /^"configuration_sha256":\{$/ {part=2;cfg[file]=1;next}
+       /^[\]}]/ {part=0;next}
+@@ -1746,7 +1776,7 @@
+ }
+ show_report() {
+     local key
+-    printf 'CP AUDIT  1.2   |   %s   |   %s   |   practice only\n' "$SYSTEM" "$SCOPE"
++    printf 'CP AUDIT  1.3   |   %s   |   %s   |   practice only\n' "$SYSTEM" "$SCOPE"
+     echo 'Pre-change findings. Preserve evidence and required services.'
+     awk -F '\t' '$2~/^README_(USERS|ADMINS|SERVICES|SOURCE|OVERRIDE)$/ {printf "  %-22s  %s  %s\n",$2,$3,$4}' "$TMP/sorted"
+     if [ -n "$BEFORE" ]; then compare; fi
